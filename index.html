@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reaction Time Test — Measure Your Reflex Speed</title>
+<meta name="description" content="Free, no-download reaction time test. 5 trials, instant results in milliseconds. See how your reflexes compare to the average.">
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --border: #2a2d3a;
+  --text: #e4e6ef;
+  --text-secondary: #8b8fa3;
+  --accent: #6c5ce7;
+  --success: #00d2a0;
+  --danger: #ff5e5e;
+  --radius: 12px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.container {
+  max-width: 600px;
+  width: 100%;
+  text-align: center;
+}
+h1 { font-size: 2rem; margin-bottom: 8px; color: #fff; }
+.subtitle { color: var(--text-secondary); margin-bottom: 32px; font-size: 1rem; }
+.game-area {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  min-height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  position: relative;
+  overflow: hidden;
+}
+.game-area.waiting { background: #c0392b; border-color: #e74c3c; }
+.game-area.ready { background: #27ae60; border-color: #2ecc71; }
+.game-area.result { background: var(--surface); }
+.game-area.too-early { background: #e67e22; border-color: #f39c12; }
+.game-state { padding: 24px; }
+.game-state h2 { font-size: 1.5rem; margin-bottom: 12px; }
+.game-state p { color: var(--text-secondary); margin-bottom: 20px; }
+.btn {
+  padding: 12px 32px;
+  border: none;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { filter: brightness(1.15); }
+.btn-secondary { background: var(--border); color: var(--text); }
+.btn-sm { padding: 8px 20px; font-size: 0.9rem; }
+.score-display {
+  display: flex;
+  gap: 16px;
+  margin-top: 24px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.score-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 20px;
+  min-width: 100px;
+}
+.score-card .value { font-size: 1.8rem; font-weight: 700; color: #fff; }
+.score-card .label { font-size: 0.8rem; color: var(--text-secondary); margin-top: 4px; }
+.trial-list { display: flex; gap: 8px; margin-top: 20px; justify-content: center; flex-wrap: wrap; }
+.trial-dot {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.trial-dot.best { border-color: var(--success); color: var(--success); }
+.trial-dot.worst { border-color: var(--danger); color: var(--danger); }
+.share-section { margin-top: 24px; }
+.share-section p { color: var(--text-secondary); margin-bottom: 12px; }
+.footer { margin-top: 48px; color: var(--text-secondary); font-size: 0.85rem; }
+.footer a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Reaction Time Test</h1>
+  <p class="subtitle">Click when the screen turns green. 5 trials, instant results.</p>
+
+  <div class="game-area" id="gameArea">
+    <div class="game-state" id="gameState">
+      <h2>Ready to test?</h2>
+      <p>Click anywhere in the box to start. When the background turns green, click as fast as you can.</p>
+      <button class="btn btn-primary" onclick="startRound()">Start Test</button>
+    </div>
+  </div>
+
+  <div class="score-display" id="scoreDisplay" style="display:none">
+    <div class="score-card"><div class="value" id="avgScore">—</div><div class="label">Average (ms)</div></div>
+    <div class="score-card"><div class="value" id="bestScore">—</div><div class="label">Best (ms)</div></div>
+    <div class="score-card"><div class="value" id="worstScore">—</div><div class="label">Worst (ms)</div></div>
+    <div class="score-card"><div class="value" id="rankBadge">—</div><div class="label">Rating</div></div>
+  </div>
+
+  <div class="trial-list" id="trialList" style="display:none"></div>
+
+  <div class="share-section" id="shareSection" style="display:none">
+    <p>Challenge your friends:</p>
+    <button class="btn btn-secondary btn-sm" onclick="copyResult()">Copy Result</button>
+    <button class="btn btn-primary btn-sm" onclick="retryTest()">Try Again</button>
+  </div>
+
+  <div class="footer">
+    <p>Open source — <a href="https://github.com/dayu2333-jinyul/reaction-time-test">GitHub</a></p>
+    <p>Try the full version with 17+ games at <a href="https://checkreaction.com/?ref=github">checkreaction.com</a></p>
+  </div>
+</div>
+
+<script>
+let trials = [];
+let currentTrial = 0;
+const TOTAL_TRIALS = 5;
+let waitingForGreen = false;
+let waitTimeout;
+let readyTime;
+
+const gameArea = document.getElementById('gameArea');
+const gameState = document.getElementById('gameState');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const trialList = document.getElementById('trialList');
+const shareSection = document.getElementById('shareSection');
+
+function startRound() {
+  trials = [];
+  currentTrial = 0;
+  scoreDisplay.style.display = 'none';
+  shareSection.style.display = 'none';
+  trialList.style.display = 'none';
+  trialList.innerHTML = '';
+  runTrial();
+}
+
+function runTrial() {
+  if (currentTrial >= TOTAL_TRIALS) { showResults(); return; }
+
+  gameState.style.display = 'none';
+  gameArea.className = 'game-area waiting';
+  gameArea.innerHTML = '<div style="font-size:1.2rem">Wait for green...</div><div style="font-size:0.85rem;color:var(--text-secondary);margin-top:8px">Trial ' + (currentTrial + 1) + ' of ' + TOTAL_TRIALS + '</div>';
+
+  const delay = 1000 + Math.random() * 3000;
+  waitTimeout = setTimeout(() => {
+    gameArea.className = 'game-area ready';
+    gameArea.innerHTML = '<div style="font-size:2rem;font-weight:700">CLICK NOW!</div>';
+    readyTime = performance.now();
+    waitingForGreen = true;
+  }, delay);
+}
+
+gameArea.addEventListener('click', () => {
+  if (!waitingForGreen && gameArea.className.includes('waiting')) {
+    clearTimeout(waitTimeout);
+    gameArea.className = 'game-area too-early';
+    gameArea.innerHTML = '<div style="font-size:1.3rem">Too early!</div><div style="font-size:0.9rem;margin-top:8px;color:rgba(255,255,255,0.7)">Wait for green. Click to continue.</div>';
+    waitingForGreen = false;
+    gameArea.onclick = () => { gameArea.onclick = null; currentTrial++; runTrial(); };
+    return;
+  }
+  if (!waitingForGreen) return;
+
+  const reactionTime = Math.round(performance.now() - readyTime);
+  trials.push(reactionTime);
+  waitingForGreen = false;
+
+  gameArea.className = 'game-area result';
+  gameArea.innerHTML = '<div style="font-size:2.5rem;font-weight:700;color:var(--accent)">' + reactionTime + ' ms</div><div style="font-size:0.9rem;color:var(--text-secondary);margin-top:8px">Click to continue</div>';
+  gameArea.onclick = () => { gameArea.onclick = null; currentTrial++; runTrial(); };
+});
+
+function showResults() {
+  gameArea.style.display = 'none';
+  gameState.style.display = 'none';
+
+  const avg = Math.round(trials.reduce((a, b) => a + b, 0) / trials.length);
+  const best = Math.min(...trials);
+  const worst = Math.max(...trials);
+
+  document.getElementById('avgScore').textContent = avg;
+  document.getElementById('bestScore').textContent = best;
+  document.getElementById('worstScore').textContent = worst;
+  document.getElementById('rankBadge').textContent = getRank(avg);
+
+  scoreDisplay.style.display = 'flex';
+  shareSection.style.display = 'block';
+  trialList.style.display = 'flex';
+  trialList.innerHTML = '';
+  trials.forEach(t => {
+    const dot = document.createElement('span');
+    dot.className = 'trial-dot';
+    dot.textContent = t;
+    if (t === best) dot.classList.add('best');
+    if (t === worst) dot.classList.add('worst');
+    trialList.appendChild(dot);
+  });
+}
+
+function getRank(ms) {
+  if (ms < 150) return 'World Class';
+  if (ms < 180) return 'Elite';
+  if (ms < 210) return 'Excellent';
+  if (ms < 250) return 'Above Average';
+  if (ms < 300) return 'Average';
+  if (ms < 350) return 'Below Average';
+  return 'Slow';
+}
+
+function copyResult() {
+  const avg = document.getElementById('avgScore').textContent;
+  const rank = document.getElementById('rankBadge').textContent;
+  navigator.clipboard.writeText('My reaction time is ' + avg + 'ms — ' + rank + '! Test yours at checkreaction.com');
+  const btn = document.querySelector('[onclick="copyResult()"]');
+  btn.textContent = 'Copied!';
+  setTimeout(() => { btn.textContent = 'Copy Result'; }, 2000);
+}
+
+function retryTest() { startRound(); }
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && waitingForGreen) { e.preventDefault(); gameArea.click(); }
+});
+</script>
+</body>
+</html>
